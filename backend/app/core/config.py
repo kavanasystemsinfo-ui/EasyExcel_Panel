@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     )
     nvidia_api_key: str = ""
     nvidia_models: str = "google/gemma-4-31b-it"
-    copiloto_max_tokens: int = 1500
+    copiloto_max_tokens: int = 3000
     copiloto_timeout_s: float = 90.0
     copiloto_rate_limit: int = 20
     copiloto_rate_window_s: int = 86400
