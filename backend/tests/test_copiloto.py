@@ -21,7 +21,7 @@ class _Ctx:
         self.llamadas: list[dict[str, Any]] = []
 
 
-def _fake_stream(texto: str = "Respuesta de prueba.") -> Any:
+def _fake_stream(texto: str = "Respuesta de prueba.", finish: str = "stop") -> Any:
     async def fake(
         prov: assistant.Proveedor,
         modelo: str,
@@ -29,8 +29,11 @@ def _fake_stream(texto: str = "Respuesta de prueba.") -> Any:
         *,
         max_tokens: int,
         timeout: float,
+        estado: dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
         yield texto
+        if estado is not None:
+            estado["finish_reason"] = finish
 
     return fake
 
@@ -323,3 +326,21 @@ def test_el_prompt_explica_que_las_vencidas_no_son_maquinas_paradas() -> None:
 
     assert "vencidas = maquinas con la revision vencida" in SYSTEM_PROMPT
     assert "cobertura" in SYSTEM_PROMPT
+
+
+def _eventos(response: Any) -> list[dict[str, Any]]:
+    lineas = response.text.splitlines()
+    return [json.loads(line[6:]) for line in lineas if line.startswith("data: ")]
+
+
+def test_respuesta_cortada_avisa_y_no_se_guarda_en_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # T-180: con max_tokens agotado razonando, «¿Cómo va el día?» acababa en «- 1»
+    # y esa respuesta a medias se servía desde la caché a todos los visitantes.
+    monkeypatch.setattr(assistant, "_stream_chat", _fake_stream("URGENTES:\n- 1", "length"))
+    primera = _eventos(client.post("/api/v1/copiloto", json=_cuerpo("¿Cómo va el día?")))
+    texto = "".join(e["c"] for e in primera if e["t"] == "delta")
+    assert texto.endswith(assistant.AVISO_CORTADA)
+    segunda = _eventos(client.post("/api/v1/copiloto", json=_cuerpo("¿Cómo va el día?")))
+    assert [e for e in segunda if e["t"] == "fin"][0]["cache"] is False

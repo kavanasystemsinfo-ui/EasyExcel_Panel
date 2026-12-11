@@ -51,9 +51,12 @@ SYSTEM_PROMPT = (
     "- cobertura: por centro, activos = empleados activos del centro; plantilla = "
     "empleados asignados al centro.\n"
     "- calidad: media = puntuacion media de las auditorias; total = auditorias; "
-    "conformes = auditorias conformes.\n"
+    "conformes = auditorias conformes (las demas no son todas no conformes: no "
+    "digas cuantas son no conformes).\n"
     "- vacaciones: hoy = personas de vacaciones hoy; pendientes = solicitudes sin aprobar.\n"
 )
+
+AVISO_CORTADA = "\n\n(La respuesta se ha cortado. Vuelve a preguntar.)"
 
 _FALLAS_TRANSPORTE = (httpx.HTTPError, OSError, asyncio.TimeoutError)
 
@@ -139,11 +142,15 @@ async def _stream_chat(
     *,
     max_tokens: int,
     timeout: float,
+    estado: dict[str, Any] | None = None,
 ) -> AsyncIterator[str]:
     payload = {
         "model": modelo,
         "messages": messages,
         "max_tokens": max_tokens,
+        # T-180: los modelos que razonan gastaban casi todo max_tokens pensando y
+        # la respuesta salia cortada. Se pide razonamiento corto.
+        "reasoning": {"effort": "low"},
         "stream": True,
     }
     headers = {
@@ -178,6 +185,9 @@ async def _stream_chat(
                 except ValueError:
                     continue
                 choices = evento.get("choices") or []
+                fin = (choices[0] or {}).get("finish_reason") if choices else None
+                if fin and estado is not None:
+                    estado["finish_reason"] = fin
                 delta = (choices[0] or {}).get("delta") or {}
                 trozo = delta.get("content")
                 if trozo:
@@ -209,11 +219,14 @@ async def stream_respuesta(
     messages = _mensajes(pregunta, contexto)
     texto = ""
     usado: tuple[str, str] | None = None
+    incompleta = False
     for proveedor in proveedores:
         if usado:
             break
         for modelo in proveedor.modelos:
             trozos: list[str] = []
+            estado: dict[str, Any] = {}
+            cortada = False
             inicio = time.monotonic()
             try:
                 async for trozo in _stream_chat(
@@ -222,6 +235,7 @@ async def stream_respuesta(
                     messages,
                     max_tokens=settings.copiloto_max_tokens,
                     timeout=settings.copiloto_timeout_s,
+                    estado=estado,
                 ):
                     trozos.append(trozo)
                     yield {"t": "delta", "c": trozo}
@@ -235,9 +249,13 @@ async def stream_respuesta(
                 )
                 if not trozos:
                     continue
+                cortada = True
+            if trozos and estado.get("finish_reason") == "length":
+                cortada = True
             if trozos:
                 texto = "".join(trozos)
                 usado = (proveedor.nombre, modelo)
+                incompleta = cortada
                 logger.info(
                     "copiloto: respuesta via %s/%s en %.2fs",
                     proveedor.nombre,
@@ -257,6 +275,14 @@ async def stream_respuesta(
                 "Intentalo de nuevo en unos minutos."
             ),
         }
+        return
+
+    if incompleta:
+        # T-180: una respuesta cortada no se guarda (la siguiente pregunta igual
+        # lo vuelve a intentar) y se avisa en vez de dejar una lista a medias.
+        logger.warning("copiloto: respuesta cortada via %s/%s", usado[0], usado[1])
+        yield {"t": "delta", "c": AVISO_CORTADA}
+        yield {"t": "fin", "proveedor": usado[0], "modelo": usado[1], "cache": False}
         return
 
     _cache[clave] = {"texto": texto, "proveedor": usado[0], "modelo": usado[1]}
