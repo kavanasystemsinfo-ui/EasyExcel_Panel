@@ -35,3 +35,29 @@ def test_la_puntuacion_es_coherente_con_el_resultado():
 
 def test_generar_el_demo_es_determinista():
     assert _hoja("Empleados") == _hoja("Empleados")
+
+
+def _por_cabecera(nombre: str) -> list[dict]:
+    filas = _hoja(nombre)
+    return [dict(zip(filas[0], f, strict=True)) for f in filas[1:]]
+
+
+def test_plantilla_asignada_de_cada_centro_son_sus_empleados():
+    # T-180: era un número al azar (151 personas para 50 empleados) y el asistente
+    # contaba «Laboratorio de Calidad con 0 activos de 30 asignados».
+    empleados = _por_cabecera("Empleados")
+    for c in _por_cabecera("Centros"):
+        suyos = [e for e in empleados if e["Centro Coste"] == c["ID Centro"]]
+        assert c["Plantilla Asignada"] == len(suyos), c["Nombre"]
+        assert suyos, f"{c['Nombre']} no tiene a nadie"
+
+
+def test_las_cifras_del_resumen_no_cambian():
+    # El vídeo y la web enseñan estas cifras de la demo: el arreglo no debe moverlas.
+    empleados = _por_cabecera("Empleados")
+    assert len(empleados) == 50
+    assert sum(e["Estado"] == "Activo" for e in empleados) == 32
+    assert sum(e["Estado"] == "Baja" for e in empleados) == 10
+    maquinas = _por_cabecera("Maquinaria")
+    assert len(maquinas) == 30
+    assert sum(m["Estado"] == "Operativa" for m in maquinas) == 23

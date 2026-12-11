@@ -42,6 +42,17 @@ SYSTEM_PROMPT = (
     "PENDIENTES: puntos no críticos que tambien aparecen en el contexto y que "
     "requieren atencion eventual, lista breve. Si no hay ninguno, escribe \"ninguno\".\n"
     "Ordena por urgencia y basatelo solo en el CONTEXTO.\n"
+    "QUE SIGNIFICA CADA CIFRA DE kpis (no mezcles una con otra):\n"
+    "- plantilla: total = empleados del Excel; activos = trabajando; bajas = de baja; "
+    "completas/parciales = tipo de jornada de los activos.\n"
+    "- maquinaria: total = maquinas; operativas = en servicio; vencidas = maquinas con "
+    "la revision vencida (siguen contando en operativas, no estan paradas); "
+    "proximas30 = revisiones que vencen en 30 dias.\n"
+    "- cobertura: por centro, activos = empleados activos del centro; plantilla = "
+    "empleados asignados al centro.\n"
+    "- calidad: media = puntuacion media de las auditorias; total = auditorias; "
+    "conformes = auditorias conformes.\n"
+    "- vacaciones: hoy = personas de vacaciones hoy; pendientes = solicitudes sin aprobar.\n"
 )
 
 _FALLAS_TRANSPORTE = (httpx.HTTPError, OSError, asyncio.TimeoutError)
