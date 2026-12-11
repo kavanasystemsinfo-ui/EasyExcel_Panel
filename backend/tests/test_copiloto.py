@@ -315,3 +315,11 @@ def test_contexto_gigante_devuelve_422() -> None:
         json={"pregunta": "hola", "contexto": {"bloat": "x" * 70_000}},
     )
     assert response.status_code == 422
+
+
+def test_el_prompt_explica_que_las_vencidas_no_son_maquinas_paradas() -> None:
+    # T-180: el asistente decía «15 revisiones vencidas de 30: solo 23 operativas».
+    from app.ai.assistant import SYSTEM_PROMPT
+
+    assert "vencidas = maquinas con la revision vencida" in SYSTEM_PROMPT
+    assert "cobertura" in SYSTEM_PROMPT

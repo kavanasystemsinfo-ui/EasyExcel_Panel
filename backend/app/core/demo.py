@@ -123,6 +123,13 @@ def _generate_ceramica_demo() -> bytes:
             ]
         )
 
+    # T-180: el Laboratorio de Calidad (CC06) se quedaba sin nadie. Los técnicos de
+    # calidad pasan a CC06 después del bucle, sin gastar azar: el resto de cifras
+    # de la demo (activos, bajas, máquinas) no se mueve.
+    for emp in empleados:
+        if emp[5] == "Técnico de calidad":
+            emp[10] = "CC06"
+
     # Centros (6)
     centros = []
     nombres_centros = [
@@ -153,7 +160,9 @@ def _generate_ceramica_demo() -> bytes:
         )
         inicio_servicio = date(2020, 1, 1) + timedelta(days=random.randint(0, 2000))
         superficie_m2 = random.randint(500, 5000)
-        plantilla_asignada = random.randint(5, 50)
+        random.randint(5, 50)  # se conserva la tirada para no mover la semilla del resto
+        # T-180: la plantilla asignada son los empleados del centro, no un número al azar
+        plantilla_asignada = sum(1 for e in empleados if e[10] == centro_id)
         centros.append(
             [
                 centro_id,
